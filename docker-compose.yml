@@ -1,0 +1,88 @@
+version: '3.8'
+
+services:
+  # Face Recognition API
+  face-recognition-api:
+    build: .
+    container_name: face-recognition-api
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql://face_user:face_pass@postgres:5432/face_recognition_db
+      - MONGODB_URL=mongodb://mongo:27017/face_recognition_embeddings
+      - API_HOST=0.0.0.0
+      - API_PORT=8000
+      - DEBUG=False
+    volumes:
+      - ./uploads:/app/uploads
+      - ./models:/app/models
+    depends_on:
+      - postgres
+      - mongo
+    networks:
+      - face-recognition-network
+    restart: unless-stopped
+
+  # Streamlit Frontend
+  face-recognition-frontend:
+    build: .
+    container_name: face-recognition-frontend
+    ports:
+      - "8501:8501"
+    environment:
+      - API_BASE_URL=http://face-recognition-api:8000
+    command: ["streamlit", "run", "frontend/streamlit_app.py", "--server.port=8501", "--server.address=0.0.0.0"]
+    depends_on:
+      - face-recognition-api
+    networks:
+      - face-recognition-network
+    restart: unless-stopped
+
+  # PostgreSQL Database
+  postgres:
+    image: postgres:13
+    container_name: face-recognition-postgres
+    environment:
+      - POSTGRES_DB=face_recognition_db
+      - POSTGRES_USER=face_user
+      - POSTGRES_PASSWORD=face_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - face-recognition-network
+    restart: unless-stopped
+
+  # MongoDB for embeddings
+  mongo:
+    image: mongo:5
+    container_name: face-recognition-mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - face-recognition-network
+    restart: unless-stopped
+
+  # Redis for caching (optional)
+  redis:
+    image: redis:7-alpine
+    container_name: face-recognition-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - face-recognition-network
+    restart: unless-stopped
+
+networks:
+  face-recognition-network:
+    driver: bridge
+
+volumes:
+  postgres_data:
+  mongo_data:
+  redis_data:
